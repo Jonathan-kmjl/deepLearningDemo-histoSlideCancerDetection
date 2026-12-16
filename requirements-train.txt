@@ -1,0 +1,17 @@
+# Training, Evaluation, Grad-CAM & WSI Processing (Colab Pro / Linux / Local GPU)
+torch>=2.2.0
+torchvision>=0.17.0
+h5py>=3.10.0
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.4.0
+scipy>=1.12.0
+Pillow>=10.2.0
+opencv-python-headless>=4.9.0
+matplotlib>=3.8.0
+tqdm>=4.66.0
+onnx>=1.15.0
+onnxruntime>=1.17.0
+openslide-python>=1.3.1
+openslide-bin>=4.0.0
+google-cloud-storage>=2.14.0

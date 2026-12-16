@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Histopathologic Cancer Detection &amp; Explainability</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #f87171;
+      --safe: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+    header { margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; }
+    .subtitle { color: var(--muted); font-size: 0.95rem; margin: 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 22px;
+    }
+    .upload-box {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 28px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .upload-box:hover { border-color: var(--accent); }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 18px;
+      margin-top: 20px;
+    }
+    .img-panel { text-align: center; }
+    .img-panel img {
+      width: 100%;
+      max-width: 280px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .badge.cancer { background: rgba(248,113,113,0.18); color: var(--danger); }
+    .badge.normal { background: rgba(52,211,153,0.18); color: var(--safe); }
+    .meta { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+    .wsi-img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 12px;
+    }
+    .note {
+      background: rgba(56,189,248,0.1);
+      border-left: 3px solid var(--accent);
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Histopathologic Cancer Detection &amp; Explainability</h1>
+      <p class="subtitle">
+        EfficientNet-B0 (PCam 10x) &middot; Exact ONNX Grad-CAM on Cloud Run CPU &middot; CAMELYON16 WSI Validation
+      </p>
+    </header>
+
+    <section class="card">
+      <h2>1. Live Patch Inference (ONNX CPU)</h2>
+      <p class="meta">Upload a 96&times;96 (or larger) H&amp;E histopathology patch (.png / .jpg / .tif).</p>
+      <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+        <input id="fileInput" type="file" accept="image/*,.tif,.tiff" hidden />
+        <p id="fileName" style="margin:0;">Click to select a pathology patch image</p>
+        <button id="predictBtn" type="button" onclick="event.stopPropagation(); runPredict();" disabled>
+          Run Inference &amp; Grad-CAM
+        </button>
+      </div>
+
+      <div id="statusMsg" class="meta"></div>
+
+      <div id="resultArea" style="display:none;">
+        <div style="margin-top:16px; display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
+          <span id="predBadge" class="badge"></span>
+          <strong id="probText"></strong>
+          <span id="latencyText" class="meta" style="margin:0;"></span>
+        </div>
+
+        <div class="result-grid">
+          <div class="img-panel">
+            <p class="meta">Input Patch (resized to 224&times;224)</p>
+            <img id="origImg" alt="Original patch" />
+          </div>
+          <div class="img-panel">
+            <p class="meta">Grad-CAM + Center 32&times;32 Label Box (white)</p>
+            <img id="camImg" alt="Grad-CAM overlay" />
+          </div>
+        </div>
+
+        <div class="note">
+          <strong>Scientific Note:</strong> PCam ground-truth labels are determined by tumor presence within the
+          center 32&times;32 region (white box). Grad-CAM visualizes model attention across the full patch and is
+          <em>not</em> a pixel-level tumor segmentation or clinical diagnostic tool.
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Unseen CAMELYON16 WSI Heatmap vs. Ground Truth</h2>
+      <p class="meta">
+        Precomputed offline at 10&times; magnification (~0.97 &mu;m/px) on CAMELYON16 test slides verified to have
+        zero overlap with PCam training/validation metadata.
+      </p>
+      <div id="wsiGallery"><p class="meta">Loading WSI comparisons...</p></div>
+    </section>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const fileName = document.getElementById("fileName");
+    const predictBtn = document.getElementById("predictBtn");
+    const statusMsg = document.getElementById("statusMsg");
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length > 0) {
+        fileName.textContent = "Selected: " + fileInput.files[0].name;
+        predictBtn.disabled = false;
+      }
+    });
+
+    async function runPredict() {
+      if (!fileInput.files.length) return;
+      predictBtn.disabled = true;
+      statusMsg.textContent = "Running ONNX inference on Cloud Run CPU...";
+
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+
+      try {
+        const res = await fetch("/api/predict", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Inference failed");
+
+        const badge = document.getElementById("predBadge");
+        badge.textContent = data.prediction;
+        badge.className = "badge " + (data.prediction === "Cancer" ? "cancer" : "normal");
+
+        document.getElementById("probText").textContent =
+          `Cancer Probability: ${(data.probability * 100).toFixed(2)}%`;
+        document.getElementById("latencyText").textContent =
+          `Latency: ${data.latency_ms} ms` + (data.demo_mode ? " (Demo Mode — place model.onnx in app/models/)" : "");
+
+        document.getElementById("origImg").src = data.original_image;
+        document.getElementById("camImg").src = data.gradcam_image;
+        document.getElementById("resultArea").style.display = "block";
+        statusMsg.textContent = "";
+      } catch (err) {
+        statusMsg.textContent = "Error: " + err.message;
+      } finally {
+        predictBtn.disabled = false;
+      }
+    }
+
+    async function loadWsiGallery() {
+      const container = document.getElementById("wsiGallery");
+      try {
+        const res = await fetch("/api/wsi-gallery");
+        const data = await res.json();
+        if (!data.images || data.images.length === 0) {
+          container.innerHTML =
+            '<p class="meta">No precomputed WSI figures found yet. Copy <code>wsi_4panel_comparison.png</code> into <code>app/static/wsi_results/</code> before deploying.</p>';
+          return;
+        }
+        container.innerHTML = data.images
+          .map(src => `<img class="wsi-img" src="${src}" alt="WSI Comparison" />`)
+          .join("");
+      } catch {
+        container.innerHTML = '<p class="meta">Unable to load WSI gallery.</p>';
+      }
+    }
+    loadWsiGallery();
+  </script>
+</body>
+</html>

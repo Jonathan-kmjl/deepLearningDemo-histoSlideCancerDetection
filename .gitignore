@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Data & Large Artifacts (stored in GCS, not Git)
+data/
+*.h5
+*.hdf5
+*.tif
+*.tiff
+*.svs
+*.ndpi
+*.xml
+
+# Model Checkpoints (keep small demo ONNX if desired, ignore raw .pth)
+checkpoints/
+*.pth
+*.pt
+outputs/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env
