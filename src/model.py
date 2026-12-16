@@ -89,6 +89,7 @@ def export_model_to_onnx(
         export_params=True,
         opset_version=17,
         do_constant_folding=True,
+        dynamo=False,
         input_names=["image"],
         output_names=["prob", "cam"],
         dynamic_axes={
