@@ -1,15 +1,14 @@
 # Histopathologic Cancer Detection & Explainability (PCam · EfficientNet-B0 · ONNX Grad-CAM)
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Cloud%20Run-2563eb?style=flat-square&logo=googlecloud)](https://histo-cancer-detection-452688031786.us-central1.run.app)
+[![Open Source](https://img.shields.io/badge/Source-Open%20Repo-2563eb?style=flat-square&logo=github)](https://github.com/Jonathan-kmjl/deepLearningDemo-histoSlideCancerDetection)
 [![Test ROC-AUC](https://img.shields.io/badge/Test%20ROC--AUC-0.9664-10b981?style=flat-square)](#benchmark-results)
 [![PR-AUC](https://img.shields.io/badge/Test%20PR--AUC-0.9714-10b981?style=flat-square)](#benchmark-results)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](#license)
 
-A reproducible, cloud-native deep learning system for **metastatic cancer detection in H&E lymph node histopathology**, engineered with **exact zero-backprop Grad-CAM inside ONNX**, histological error analysis, and a lightweight CPU deployment on **Google Cloud Run**.
+A reproducible, cloud-native deep learning system for **metastatic cancer detection in H&E lymph node histopathology**, engineered with **exact zero-backprop Grad-CAM inside ONNX**, histological error analysis, and a lightweight CPU serving container for **Google Cloud Run** or local deployment.
 
-> **Live Demo:** https://histo-cancer-detection-452688031786.us-central1.run.app  
 > **Portfolio Technical Report:** [EN](https://jonathan-kmjl.github.io/personalGithubPage/projects/histo-cancer-detection.html) · [繁體中文](https://jonathan-kmjl.github.io/personalGithubPage/projects/histo-cancer-detection-zh.html)  
-> *Disclaimer: Portfolio demonstration and research artifact only — not a medical device or clinical diagnostic tool.*
+> *Disclaimer: Open-source portfolio demonstration and research artifact only — no public live demo is hosted. Not a medical device or clinical diagnostic tool.*
 
 ---
 
