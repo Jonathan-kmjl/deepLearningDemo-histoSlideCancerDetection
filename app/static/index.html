@@ -143,12 +143,13 @@
     </section>
 
     <section class="card">
-      <h2>2. Unseen CAMELYON16 WSI Heatmap vs. Ground Truth</h2>
+      <h2>2. Test Set Grad-CAM Galleries &amp; WSI Validation</h2>
       <p class="meta">
-        Precomputed offline at 10&times; magnification (~0.97 &mu;m/px) on CAMELYON16 test slides verified to have
-        zero overlap with PCam training/validation metadata.
+        Independent PCam test set (32,768 patches): <strong>ROC-AUC 0.9664</strong> &middot;
+        <strong>PR-AUC 0.9714</strong> &middot; <strong>F1 0.8695</strong> &middot; <strong>Accuracy 88.28%</strong>.
+        Showing Grad-CAM attention (with center 32&times;32 label box) across TP / FP / FN cases and WSI heatmaps.
       </p>
-      <div id="wsiGallery"><p class="meta">Loading WSI comparisons...</p></div>
+      <div id="wsiGallery"><p class="meta">Loading evaluation galleries...</p></div>
     </section>
   </div>
 

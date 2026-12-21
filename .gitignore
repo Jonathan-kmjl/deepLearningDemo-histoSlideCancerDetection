@@ -29,3 +29,5 @@ outputs/
 .DS_Store
 Thumbs.db
 .env
+*.log
+*.err
