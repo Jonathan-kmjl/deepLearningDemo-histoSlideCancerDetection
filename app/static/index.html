@@ -61,11 +61,42 @@
       margin-top: 20px;
     }
     .img-panel { text-align: center; }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .controls-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .controls-row select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.85rem;
+    }
     .img-panel img {
       width: 100%;
-      max-width: 280px;
+      max-width: 440px;
       border-radius: 8px;
       border: 1px solid var(--border);
+    }
+    .warn-note {
+      background: rgba(251,191,36,0.10);
+      border-left: 3px solid #fbbf24;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      color: #fde68a;
+      margin-top: 12px;
     }
     .badge {
       display: inline-block;
@@ -105,13 +136,37 @@
 
     <section class="card">
       <h2>1. Live Patch Inference (ONNX CPU)</h2>
-      <p class="meta">Upload a 96&times;96 (or larger) H&amp;E histopathology patch (.png / .jpg / .tif).</p>
+      <p class="meta">
+        Upload an H&amp;E histopathology image (.png / .jpg / .tif). Trained on <strong>PCam 96&times;96 patches at ~10&times; magnification (~0.97 &mu;m/px)</strong>:
+        images &le;256 px run as a single patch, while larger photos automatically use <strong>overlapping sliding-window tiling</strong>
+        so cell scale and aspect ratio aren&rsquo;t distorted.
+      </p>
       <div class="upload-box" onclick="document.getElementById('fileInput').click()">
         <input id="fileInput" type="file" accept="image/*,.tif,.tiff" hidden />
         <p id="fileName" style="margin:0;">Click to select a pathology patch image</p>
+        <p id="fileMeta" class="meta" style="margin:6px 0 0;"></p>
         <button id="predictBtn" type="button" onclick="event.stopPropagation(); runPredict();" disabled>
           Run Inference &amp; Grad-CAM
         </button>
+      </div>
+
+      <div class="controls-row">
+        <label for="modeSelect">
+          Inference mode:
+          <select id="modeSelect">
+            <option value="auto" selected>Auto (Patch &le;256 px, Tile larger)</option>
+            <option value="tile">Sliding-Window Tiling</option>
+            <option value="patch">Single Patch (resize to 224&times;224)</option>
+          </select>
+        </label>
+        <label for="tileSizeSelect">
+          Tile size:
+          <select id="tileSizeSelect">
+            <option value="160">160 px (tighter zoom)</option>
+            <option value="192" selected>192 px (default)</option>
+            <option value="224">224 px (wider view)</option>
+          </select>
+        </label>
       </div>
 
       <div id="statusMsg" class="meta"></div>
@@ -123,21 +178,24 @@
           <span id="latencyText" class="meta" style="margin:0;"></span>
         </div>
 
+        <div id="activationNotice" class="warn-note" style="display:none;"></div>
+
         <div class="result-grid">
           <div class="img-panel">
-            <p class="meta">Input Patch (resized to 224&times;224)</p>
+            <p id="origLabel" class="meta">Input Patch (resized to 224&times;224)</p>
             <img id="origImg" alt="Original patch" />
           </div>
           <div class="img-panel">
-            <p class="meta">Grad-CAM + Center 32&times;32 Label Box (white)</p>
+            <p id="camLabel" class="meta">Grad-CAM + Center 32&times;32 Label Box (white)</p>
             <img id="camImg" alt="Grad-CAM overlay" />
           </div>
         </div>
 
         <div class="note">
-          <strong>Scientific Note:</strong> PCam ground-truth labels are determined by tumor presence within the
-          center 32&times;32 region (white box). Grad-CAM visualizes model attention across the full patch and is
-          <em>not</em> a pixel-level tumor segmentation or clinical diagnostic tool.
+          <strong>Scientific Note:</strong> PCam was trained on breast-cancer lymph-node metastases at ~10&times; magnification (~0.97 &mu;m/px).
+          In <em>single-patch</em> mode, ground-truth labels reflect tumor presence in the center 32&times;32 region (white box).
+          In <em>tiling</em> mode, the stitched heatmap blends overlapping square tile predictions weighted by exact Grad-CAM activation;
+          adjust tile size to match your photo&rsquo;s magnification. Research demo only &mdash; <em>not</em> a clinical diagnostic tool.
         </div>
       </div>
     </section>
@@ -156,12 +214,50 @@
   <script>
     const fileInput = document.getElementById("fileInput");
     const fileName = document.getElementById("fileName");
+    const fileMeta = document.getElementById("fileMeta");
+    const modeSelect = document.getElementById("modeSelect");
+    const tileSizeSelect = document.getElementById("tileSizeSelect");
     const predictBtn = document.getElementById("predictBtn");
     const statusMsg = document.getElementById("statusMsg");
 
+    function updateTileSelectState() {
+      tileSizeSelect.disabled = modeSelect.value === "patch";
+    }
+    modeSelect.addEventListener("change", () => {
+      updateTileSelectState();
+      if (fileInput.files.length > 0) showSelectedFileMeta(fileInput.files[0]);
+    });
+    tileSizeSelect.addEventListener("change", () => {
+      if (fileInput.files.length > 0) showSelectedFileMeta(fileInput.files[0]);
+    });
+    updateTileSelectState();
+
+    function showSelectedFileMeta(file) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        URL.revokeObjectURL(url);
+        const mode = modeSelect.value;
+        const tileSize = tileSizeSelect.value;
+        const willTile = mode === "tile" || (mode === "auto" && Math.max(w, h) > 256);
+        fileMeta.textContent = willTile
+          ? `${w}\u00d7${h} px \u2014 will run sliding-window tiling (${tileSize} px tiles, 50% overlap)`
+          : `${w}\u00d7${h} px \u2014 will run single-patch inference (resized to 224\u00d7224)`;
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        fileMeta.textContent = "";
+      };
+      img.src = url;
+    }
+
     fileInput.addEventListener("change", () => {
       if (fileInput.files.length > 0) {
-        fileName.textContent = "Selected: " + fileInput.files[0].name;
+        const file = fileInput.files[0];
+        fileName.textContent = "Selected: " + file.name;
+        showSelectedFileMeta(file);
         predictBtn.disabled = false;
       }
     });
@@ -169,10 +265,12 @@
     async function runPredict() {
       if (!fileInput.files.length) return;
       predictBtn.disabled = true;
-      statusMsg.textContent = "Running ONNX inference on Cloud Run CPU...";
+      statusMsg.textContent = "Running ONNX inference on CPU...";
 
       const fd = new FormData();
       fd.append("file", fileInput.files[0]);
+      fd.append("mode", modeSelect.value);
+      fd.append("tile_size", tileSizeSelect.value);
 
       try {
         const res = await fetch("/api/predict", { method: "POST", body: fd });
@@ -183,10 +281,37 @@
         badge.textContent = data.prediction;
         badge.className = "badge " + (data.prediction === "Cancer" ? "cancer" : "normal");
 
-        document.getElementById("probText").textContent =
-          `Cancer Probability: ${(data.probability * 100).toFixed(2)}%`;
-        document.getElementById("latencyText").textContent =
-          `Latency: ${data.latency_ms} ms` + (data.demo_mode ? " (Demo Mode — place model.onnx in app/models/)" : "");
+        const probPct = (data.probability * 100).toFixed(2);
+        if (data.inference_mode === "tile") {
+          document.getElementById("probText").textContent =
+            `Cancer Score (top-3 tiles): ${probPct}%`;
+          const meanPct = (data.mean_probability * 100).toFixed(1);
+          const maxPct = (data.max_probability * 100).toFixed(1);
+          document.getElementById("latencyText").textContent =
+            `Mean: ${meanPct}% \u00b7 Max: ${maxPct}% \u00b7 Positive tiles: ${data.positive_tiles}/${data.num_tiles} \u00b7 Latency: ${data.latency_ms} ms` +
+            (data.demo_mode ? " (Demo Mode)" : "");
+          document.getElementById("origLabel").textContent =
+            `Original Image (${data.input_width}\u00d7${data.input_height})`;
+          document.getElementById("camLabel").textContent =
+            `Stitched Cancer Heatmap (${data.tile_size} px tiles, stride ${data.stride} px)`;
+        } else {
+          document.getElementById("probText").textContent =
+            `Cancer Probability: ${probPct}%`;
+          document.getElementById("latencyText").textContent =
+            `Latency: ${data.latency_ms} ms` + (data.demo_mode ? " (Demo Mode — place model.onnx in app/models/)" : "");
+          document.getElementById("origLabel").textContent =
+            "Input Patch (resized to 224\u00d7224)";
+          document.getElementById("camLabel").textContent =
+            "Grad-CAM + Center 32\u00d732 Label Box (white)";
+        }
+
+        const notice = document.getElementById("activationNotice");
+        if (data.status_note) {
+          notice.textContent = data.status_note;
+          notice.style.display = "block";
+        } else {
+          notice.style.display = "none";
+        }
 
         document.getElementById("origImg").src = data.original_image;
         document.getElementById("camImg").src = data.gradcam_image;
